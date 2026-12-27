@@ -1,0 +1,121 @@
+# SPDX-FileCopyrightText: 2026 Karthik P
+# SPDX-License-Identifier: MIT
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            go: "1.26"
+            built: libworkclock_ffi.a
+            library: libworkclock_ffi_linux_amd64.a
+          - os: ubuntu-latest
+            go: "1.27"
+            built: libworkclock_ffi.a
+            library: libworkclock_ffi_linux_amd64.a
+          - os: ubuntu-24.04-arm
+            go: "1.27"
+            built: libworkclock_ffi.a
+            library: libworkclock_ffi_linux_arm64.a
+          - os: macos-latest
+            go: "1.27"
+            built: libworkclock_ffi.a
+            library: libworkclock_ffi_darwin_arm64.a
+          - os: windows-latest
+            go: "1.27"
+            built: workclock_ffi.dll
+            library: workclock_ffi_windows_amd64.dll
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Karthik-beta/workclock
+          ref: 810ce14bb2f7a8127cdd7551b0912ec14feb69a4 # v0.5.0-rc.2
+          path: workclock
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ matrix.go }}
+          # The module has no dependencies to cache.
+          cache: false
+      - run: test -z "$(gofmt -l . | tee /dev/stderr)"
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: workclock
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Build the native library
+        env:
+          BUILT: ${{ matrix.built }}
+          LIBRARY: ${{ matrix.library }}
+        run: |
+          (cd workclock && cargo build -p workclock-ffi --locked)
+          cp "workclock/target/debug/$BUILT" "$LIBRARY"
+      - run: go vet .
+      - name: Test and replay the shared fixture and generated cases
+        env:
+          CONFORMANCE_COUNT: "10000"
+          CONFORMANCE_SEED: ${{ github.run_id }}
+        run: |
+          python="$(command -v python3 || command -v python)"
+          export CONFORMANCE_DIR="$RUNNER_TEMP/conformance"
+          fixed="$CONFORMANCE_DIR/workclock-conformance.jsonl"
+          generated="$CONFORMANCE_DIR/generated.jsonl"
+          check=("$python" workclock/tests/fixtures/conformance.py check)
+          "$python" workclock/tests/fixtures/conformance.py flatten "$CONFORMANCE_DIR"
+          (cd workclock && CONFORMANCE_OUTPUT="$generated" \
+            cargo test -p workclock --locked --test conformance generate -- --ignored --exact --nocapture)
+          go test -race -count=1 -v .
+          "${check[@]}" "$fixed" "$fixed.transcript"
+          "${check[@]}" "$generated" "$generated.transcript" --count "$CONFORMANCE_COUNT"
+      - name: Build a program that vendors the module
+        run: |
+          module=github.com/Karthik-beta/workclock-go
+          mkdir "$RUNNER_TEMP/consumer"
+          cd "$RUNNER_TEMP/consumer"
+          cat > main.go <<'EOF'
+          package main
+
+          import (
+          	"errors"
+
+          	workclock "github.com/Karthik-beta/workclock-go"
+          )
+
+          func main() {
+          	if _, err := workclock.ParseSchedule([]byte("{")); !errors.Is(err, workclock.ErrInvalidJSON) {
+          		panic(err)
+          	}
+          }
+          EOF
+          go mod init example.com/consumer
+          go mod edit -require="$module@v0.0.0" -replace="$module=$GITHUB_WORKSPACE"
+          go mod vendor
+          go run .

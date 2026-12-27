@@ -55,7 +55,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Karthik-beta/workclock
-          ref: 810ce14bb2f7a8127cdd7551b0912ec14feb69a4 # v0.5.0-rc.2
+          ref: 6e628aada9b07eb52e6ed04334460351326bbe07 # v0.5.0
           path: workclock
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -79,6 +79,17 @@ jobs:
           (cd workclock && cargo build -p workclock-ffi --locked)
           cp "workclock/target/debug/$BUILT" "$LIBRARY"
       - run: go vet .
+      - name: Fail the build clearly on an unsupported platform
+        if: runner.os == 'Linux'
+        run: |
+          for target in "linux amd64" "linux 386" "windows arm64" "darwin amd64"; do
+            read -r os arch <<< "$target"
+            if output="$(CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build . 2>&1)"; then
+              echo "::error::built for $target without cgo"
+              exit 1
+            fi
+            grep -q workclock_needs_ <<< "$output" || { echo "$output"; exit 1; }
+          done
       - name: Test and replay the shared fixture and generated cases
         env:
           CONFORMANCE_COUNT: "10000"

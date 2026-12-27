@@ -232,6 +232,9 @@ func (s *Schedule) BusinessDateOf(t time.Time, cutoff string) (Date, error) {
 
 // ExpandHolidays expands a schedule-v1 recurring holiday group, a JSON object,
 // into ascending dates.
+//
+// The group's "years" is an inclusive [first, last] range, not a list of years:
+// [2026, 2030] means five years, and one year is [2026, 2026].
 func ExpandHolidays(group []byte) ([]Date, error) {
 	if err := ready(); err != nil {
 		return nil, err

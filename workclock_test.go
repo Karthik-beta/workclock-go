@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -93,6 +94,11 @@ func TestOperationErrors(t *testing.T) {
 		_, err = s.IsWorking(time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC))
 		wantError(t, "input range", err, ErrOutOfRange)
 	}
+	lastFraction := time.Date(9999, 12, 30, 22, 0, 0, 500_000_000, time.UTC)
+	_, err = s.IsWorking(lastFraction)
+	wantError(t, "fraction of the last second", err, nil)
+	_, err = s.IsWorking(lastFraction.Add(500 * time.Millisecond))
+	wantError(t, "after the last instant", err, ErrOutOfRange)
 	_, err = s.Add(monday, 1500*time.Millisecond)
 	wantError(t, "fraction of a second", err, ErrInvalidValue)
 	_, err = s.AddBusinessDays(Date{2026, 1, 5}, 1, "sideways")
@@ -154,6 +160,14 @@ func TestPrecision(t *testing.T) {
 	status, err = s.Status(monday.Add(-time.Hour))
 	if err != nil || status.Open || status.ClosesAt != nil || status.OpensAt == nil || !status.OpensAt.Equal(monday) {
 		t.Errorf("closed status: got %v, %v", status, err)
+	}
+}
+
+func TestHolidayYearsAreARange(t *testing.T) {
+	dates, err := ExpandHolidays([]byte(`{"years":[2026,2028],"holidays":[{"type":"fixed","month":1,"day":1}]}`))
+	want := []Date{{2026, 1, 1}, {2027, 1, 1}, {2028, 1, 1}}
+	if err != nil || !slices.Equal(dates, want) {
+		t.Errorf("got %v, %v", dates, err)
 	}
 }
 

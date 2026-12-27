@@ -42,7 +42,14 @@ case-sensitive.
 Schedules are documents in
 [schedule format v1](https://github.com/Karthik-beta/workclock/blob/v0.5.0/spec/schedule-v1.md),
 including combined schedules. `ExpandHolidays` takes one recurring holiday
-group. A `Schedule` can be shared between goroutines. `Close` waits for running
+group.
+
+**A group's `years` is an inclusive `[first, last]` range, not a list of
+years.** `"years":[2026,2030]` means 2026, 2027, 2028, 2029 and 2030, and a
+single year is `[2026,2026]`. The same holds for groups inside a schedule
+document. The Python and JavaScript packages' `expand` takes individual years.
+
+A `Schedule` can be shared between goroutines. `Close` waits for running
 calls, and a schedule that is never closed is freed after it becomes
 unreachable.
 
@@ -56,9 +63,13 @@ schedule returns `workclock.ErrClosed`.
 
 ## Precision and range
 
-- `Between` truncates toward zero to whole seconds.
+- The C library counts amounts of time in seconds, and the pinned version does
+  not support fractions of a second.
+- `Between` returns whole seconds, truncated toward zero.
 - `Add` and `Sub` take whole seconds. Any other duration returns
   `ErrInvalidValue` instead of being rounded.
+- The last instant is within the second `9999-12-30T22:00:00Z`, fractions
+  included.
 - A `time.Duration` holds about 292 years. A longer `Between` returns
   `ErrOutOfRange`, and a longer `Add` or `Sub` takes more than one call.
 - Go has no calendar date type, so dates are `workclock.Date`, which has no

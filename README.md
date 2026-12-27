@@ -40,7 +40,7 @@ Write the import path with the capital `K`. Go module paths are
 case-sensitive.
 
 Schedules are documents in
-[schedule format v1](https://github.com/Karthik-beta/workclock/blob/v0.5.0-rc.2/spec/schedule-v1.md),
+[schedule format v1](https://github.com/Karthik-beta/workclock/blob/v0.5.0/spec/schedule-v1.md),
 including combined schedules. `ExpandHolidays` takes one recurring holiday
 group. A `Schedule` can be shared between goroutines. `Close` waits for running
 calls, and a schedule that is never closed is freed after it becomes
@@ -49,7 +49,7 @@ unreachable.
 ## Errors
 
 Each error code of the
-[C ABI](https://github.com/Karthik-beta/workclock/blob/v0.5.0-rc.2/spec/contract-v1.md#errors)
+[C ABI](https://github.com/Karthik-beta/workclock/blob/v0.5.0/spec/contract-v1.md#errors)
 is a constant of type `workclock.Error`, such as `workclock.ErrOutOfRange`, for
 `errors.Is`. `errors.As` with a `workclock.Error` gives the code. A closed
 schedule returns `workclock.ErrClosed`.
@@ -72,10 +72,14 @@ schedule returns `workclock.ErrClosed`.
 | macOS arm64 | linked statically through cgo | Xcode command line tools to build |
 | Windows x86_64 | DLL embedded in the program, loaded through `syscall` | the Visual C++ runtime to run |
 
-Other platforms, including Alpine Linux and Intel Macs, do not build. On Linux
-and macOS, neither does `CGO_ENABLED=0`, which is Go's default when
-cross-compiling or when it finds no C compiler. The compiler then reports
-undefined functions such as `loadLibrary`.
+Other platforms, such as Intel Macs and Windows on Arm, do not build, and
+neither does Linux or macOS with `CGO_ENABLED=0`, which is Go's default when
+cross-compiling or when it finds no C compiler. The compiler then reports an
+undefined name starting with `workclock_needs_`. Alpine Linux and other musl
+systems are not supported either, and fail when linking.
+
+The library is never looked up in the current folder or `PATH`. Its ABI version
+is checked before the first call.
 
 Why it works this way:
 
@@ -86,7 +90,8 @@ Why it works this way:
   MSVC. The DLL avoids mixing them, and Windows builds need no C compiler.
 - Windows loads DLLs only from files, so the first use writes the embedded DLL
   to `%LocalAppData%\workclock-go`, under a name that contains its SHA-256 hash.
-  An existing file is compared with the embedded copy before it is loaded.
+  An existing file is compared with the embedded copy before it is loaded, and
+  the DLL's own imports come only from the program's folder and the system's.
   Policies that block DLLs in user folders block this too.
 - The library files belong next to the Go files, not in a subfolder, because
   `go mod vendor` leaves out folders without Go files.
@@ -107,7 +112,7 @@ name for your platform, which Git ignores:
 | Windows x86_64 | `workclock_ffi.dll` | `workclock_ffi_windows_amd64.dll` |
 
 ```sh
-git clone --branch v0.5.0-rc.2 https://github.com/Karthik-beta/workclock
+git clone --branch v0.5.0 https://github.com/Karthik-beta/workclock
 (cd workclock && cargo build -p workclock-ffi --locked)
 cp workclock/target/debug/libworkclock_ffi.a libworkclock_ffi_linux_amd64.a
 python3 workclock/tests/fixtures/conformance.py flatten conformance
@@ -118,3 +123,8 @@ python3 workclock/tests/fixtures/conformance.py check \
 
 Without `CONFORMANCE_DIR`, the replay is skipped. Go does not notice a changed
 static library, so run `go clean -cache` after replacing one.
+
+## Package
+
+A release is a tag on this repository. The tagged commit has to contain the four
+library files, which no commit does yet.

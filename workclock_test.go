@@ -99,6 +99,10 @@ func TestOperationErrors(t *testing.T) {
 	wantError(t, "roll", err, ErrInvalidValue)
 	_, err = s.HoursOn(Date{2026, 2, 30})
 	wantError(t, "date", err, ErrInvalidValue)
+	for _, year := range []int{-10_000, 10_000} {
+		_, err = s.IsBusinessDay(Date{year, 1, 1})
+		wantError(t, "date range", err, ErrOutOfRange)
+	}
 	_, err = s.BusinessDateOf(monday, "25:00")
 	wantError(t, "cutoff", err, ErrInvalidValue)
 
@@ -143,8 +147,13 @@ func TestPrecision(t *testing.T) {
 		t.Errorf("nanosecond: got %v, %v", got, err)
 	}
 	status, err := s.Status(monday.In(time.FixedZone("", 3600)))
-	if err != nil || !status.Open || status.Change == nil || !status.Change.Equal(monday.Add(8*time.Hour)) {
+	if err != nil || !status.Open || status.OpensAt != nil || status.ClosesAt == nil ||
+		!status.ClosesAt.Equal(monday.Add(8*time.Hour)) {
 		t.Errorf("offset input: got %v, %v", status, err)
+	}
+	status, err = s.Status(monday.Add(-time.Hour))
+	if err != nil || status.Open || status.ClosesAt != nil || status.OpensAt == nil || !status.OpensAt.Equal(monday) {
+		t.Errorf("closed status: got %v, %v", status, err)
 	}
 }
 

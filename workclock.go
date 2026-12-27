@@ -59,11 +59,12 @@ type Period struct {
 	Start, End time.Time
 }
 
-// Status says whether a schedule is open and when that next changes.
-// Change is nil if it never does.
+// Status says whether a schedule is open and when that next changes. A time that
+// does not apply, or a change that never comes, is nil.
 type Status struct {
-	Open   bool
-	Change *time.Time
+	Open     bool
+	ClosesAt *time.Time
+	OpensAt  *time.Time
 }
 
 // Schedule is an immutable schedule, safe for concurrent use. Create one with
@@ -142,7 +143,13 @@ func (s *Schedule) IsWorking(t time.Time) (bool, error) {
 // Status reports whether the schedule is open at t and when that next changes.
 func (s *Schedule) Status(t time.Time) (Status, error) {
 	r, err := s.call("status", map[string]any{"t": t})
-	return Status{Open: r.Status.IsOpen, Change: (*time.Time)(r.Status.Change)}, err
+	status, change := Status{Open: r.Status.IsOpen}, (*time.Time)(r.Status.Change)
+	if status.Open {
+		status.ClosesAt = change
+	} else {
+		status.OpensAt = change
+	}
+	return status, err
 }
 
 // NextPeriod returns the working period that contains t, starting at t, or else
@@ -245,12 +252,17 @@ func (s *Schedule) shift(op string, t time.Time, d time.Duration) (time.Time, er
 
 func (s *Schedule) call(op string, input map[string]any) (reply, error) {
 	for name, value := range input {
-		if t, ok := value.(time.Time); ok {
-			text, err := formatInstant(t)
+		switch v := value.(type) {
+		case time.Time:
+			text, err := formatInstant(v)
 			if err != nil {
 				return reply{}, err
 			}
 			input[name] = text
+		case Date:
+			if v.Year < -9999 || v.Year > 9999 {
+				return reply{}, fmt.Errorf("%w: %v is not a supported date", ErrOutOfRange, v)
+			}
 		}
 	}
 	request, err := json.Marshal(map[string]any{"op": op, "input": input})

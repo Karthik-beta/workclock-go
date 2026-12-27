@@ -131,7 +131,11 @@ func run(r record) (map[string]any, error) {
 	case "status":
 		var status Status
 		status, opErr = s.Status(at(in.T))
-		result["status"] = map[string]any{"is_open": status.Open, "change": stamp(status.Change)}
+		change := status.OpensAt
+		if status.Open {
+			change = status.ClosesAt
+		}
+		result["status"] = map[string]any{"is_open": status.Open, "change": stamp(change)}
 	case "next_period", "previous_period":
 		search := s.NextPeriod
 		if r.Op == "previous_period" {

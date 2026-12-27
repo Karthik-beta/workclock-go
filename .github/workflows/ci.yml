@@ -97,6 +97,8 @@ jobs:
           "${check[@]}" "$generated" "$generated.transcript" --count "$CONFORMANCE_COUNT"
       - name: Build a program that vendors the module
         run: |
+          # go mod vendor needs the embedded DLL on every platform. A release has it; this job may not.
+          [ -e workclock_ffi_windows_amd64.dll ] || touch workclock_ffi_windows_amd64.dll
           module=github.com/Karthik-beta/workclock-go
           mkdir "$RUNNER_TEMP/consumer"
           cd "$RUNNER_TEMP/consumer"

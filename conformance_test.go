@@ -91,7 +91,7 @@ func run(r record) (map[string]any, error) {
 
 	var in struct {
 		T, A, B, Date, Cutoff string
-		Seconds               int64
+		Seconds, Nanoseconds  int64
 		N                     int
 		Roll                  Roll
 	}
@@ -118,13 +118,16 @@ func run(r record) (map[string]any, error) {
 		var d time.Duration
 		d, opErr = s.Between(at(in.A), at(in.B))
 		result["seconds"] = int64(d / time.Second)
+		if fraction := d % time.Second; fraction != 0 {
+			result["nanoseconds"] = int64(fraction)
+		}
 	case "add", "sub":
 		shift := s.Add
 		if r.Op == "sub" {
 			shift = s.Sub
 		}
 		var moved time.Time
-		moved, opErr = shift(at(in.T), time.Duration(in.Seconds)*time.Second)
+		moved, opErr = shift(at(in.T), time.Duration(in.Seconds)*time.Second+time.Duration(in.Nanoseconds))
 		result["instant"] = stamp(&moved)
 	case "is_working":
 		result["working"], opErr = s.IsWorking(at(in.T))

@@ -1,1 +1,5 @@
 * text=auto eol=lf
+*.a binary
+*.dll binary
+# Licence notices are kept byte for byte as the release has them.
+*_LICENSES* -text

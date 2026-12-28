@@ -6,6 +6,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
@@ -23,26 +24,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
-            go: "1.26"
-            built: libworkclock_ffi.a
-            library: libworkclock_ffi_linux_amd64.a
-          - os: ubuntu-latest
-            go: "1.27"
-            built: libworkclock_ffi.a
-            library: libworkclock_ffi_linux_amd64.a
-          - os: ubuntu-24.04-arm
-            go: "1.27"
-            built: libworkclock_ffi.a
-            library: libworkclock_ffi_linux_arm64.a
-          - os: macos-latest
-            go: "1.27"
-            built: libworkclock_ffi.a
-            library: libworkclock_ffi_darwin_arm64.a
-          - os: windows-latest
-            go: "1.27"
-            built: workclock_ffi.dll
-            library: workclock_ffi_windows_amd64.dll
+          - { os: ubuntu-latest, go: "1.26" }
+          - { os: ubuntu-latest, go: "1.27" }
+          - { os: ubuntu-24.04-arm, go: "1.27" }
+          - { os: macos-latest, go: "1.27" }
+          - { os: windows-latest, go: "1.27" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     defaults:
@@ -55,7 +41,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Karthik-beta/workclock
-          ref: 6e628aada9b07eb52e6ed04334460351326bbe07 # v0.5.0
+          ref: 668877f1ae40302ccff4bbe110eb86f94015e27f # v0.6.0
           path: workclock
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -71,13 +57,10 @@ jobs:
         with:
           workspaces: workclock
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Build the native library
-        env:
-          BUILT: ${{ matrix.built }}
-          LIBRARY: ${{ matrix.library }}
+      - name: Fetch the released libraries and compare them with any committed ones
         run: |
-          (cd workclock && cargo build -p workclock-ffi --locked)
-          cp "workclock/target/debug/$BUILT" "$LIBRARY"
+          sh scripts/fetch-library.sh
+          git diff --exit-code --stat
       - run: go vet .
       - name: Fail the build clearly on an unsupported platform
         if: runner.os == 'Linux'
@@ -108,8 +91,6 @@ jobs:
           "${check[@]}" "$generated" "$generated.transcript" --count "$CONFORMANCE_COUNT"
       - name: Build a program that vendors the module
         run: |
-          # go mod vendor needs the embedded DLL on every platform. A release has it; this job may not.
-          [ -e workclock_ffi_windows_amd64.dll ] || touch workclock_ffi_windows_amd64.dll
           module=github.com/Karthik-beta/workclock-go
           mkdir "$RUNNER_TEMP/consumer"
           cd "$RUNNER_TEMP/consumer"

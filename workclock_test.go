@@ -6,6 +6,7 @@ package workclock
 import (
 	"errors"
 	"fmt"
+	"math"
 	"runtime"
 	"slices"
 	"strings"
@@ -99,8 +100,6 @@ func TestOperationErrors(t *testing.T) {
 	wantError(t, "fraction of the last second", err, nil)
 	_, err = s.IsWorking(lastFraction.Add(500 * time.Millisecond))
 	wantError(t, "after the last instant", err, ErrOutOfRange)
-	_, err = s.Add(monday, 1500*time.Millisecond)
-	wantError(t, "fraction of a second", err, ErrInvalidValue)
 	_, err = s.AddBusinessDays(Date{2026, 1, 5}, 1, "sideways")
 	wantError(t, "roll", err, ErrInvalidValue)
 	_, err = s.HoursOn(Date{2026, 2, 30})
@@ -141,12 +140,38 @@ func TestBetweenDurationLimit(t *testing.T) {
 	wantError(t, "one second more", err, ErrOutOfRange)
 	_, err = s.Between(end.Add(time.Second), monday)
 	wantError(t, "one second less", err, ErrOutOfRange)
+
+	// The fraction decides at the two ends of time.Duration.
+	const longest = time.Duration(math.MaxInt64)
+	last := monday.Add(longest)
+	if got, err := s.Between(monday, last); err != nil || got != longest {
+		t.Errorf("longest duration: got %v, %v", got, err)
+	}
+	_, err = s.Between(monday, last.Add(1))
+	wantError(t, "one nanosecond more", err, ErrOutOfRange)
+	if got, err := s.Between(last.Add(1), monday); err != nil || got != math.MinInt64 {
+		t.Errorf("most negative duration: got %v, %v", got, err)
+	}
+	_, err = s.Between(last.Add(2), monday)
+	wantError(t, "one nanosecond less", err, ErrOutOfRange)
 }
 
 func TestPrecision(t *testing.T) {
 	s := parse(t, office)
-	if got, err := s.Between(monday, monday.Add(1500*time.Millisecond)); err != nil || got != time.Second {
-		t.Errorf("truncation: got %v, %v", got, err)
+	for _, d := range []time.Duration{1500 * time.Millisecond, 500 * time.Millisecond, 1} {
+		end := monday.Add(d)
+		if got, err := s.Between(monday, end); err != nil || got != d {
+			t.Errorf("between %v: got %v, %v", d, got, err)
+		}
+		if got, err := s.Between(end, monday); err != nil || got != -d {
+			t.Errorf("between -%v: got %v, %v", d, got, err)
+		}
+		if got, err := s.Add(monday, d); err != nil || !got.Equal(end) {
+			t.Errorf("add %v: got %v, %v", d, got, err)
+		}
+		if got, err := s.Sub(end, d); err != nil || !got.Equal(monday) {
+			t.Errorf("sub %v: got %v, %v", d, got, err)
+		}
 	}
 	nanosecond := monday.Add(1)
 	if got, err := s.Add(nanosecond, 0); err != nil || !got.Equal(nanosecond) {

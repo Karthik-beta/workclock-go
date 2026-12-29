@@ -139,3 +139,7 @@ static library, so run `go clean -cache` after replacing one.
 
 A release is a tag on this repository. The tagged commit has to contain the four
 library files, which no commit does yet.
+
+## Author
+
+Made by [Karthik Parameshwara](https://github.com/Karthik-beta) ([karthik.nz](https://karthik.nz)). [Follow on GitHub](https://github.com/Karthik-beta) for more tools like this.

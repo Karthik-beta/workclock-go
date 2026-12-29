@@ -4,9 +4,18 @@ A Go binding for [workclock](https://github.com/Karthik-beta/workclock):
 business-time arithmetic over working hours, breaks, holidays and time zones.
 It needs Go 1.26 or later and has no Go dependencies.
 
-**Not released yet.** No version is tagged, and the native library is not in
-this repository, so `go get` fetches the source but the build stops at the
-missing library file. Until the first release, [build it yourself](#develop).
+## Install
+
+```sh
+go get github.com/Karthik-beta/workclock-go@v0.6.0
+```
+
+Write the import path with the capital `K`. Go module paths are
+case-sensitive. There is no native library to install: the module carries the
+workclock C library for each [platform](#platforms). The version is that of the
+C library; see the [changelog](CHANGELOG.md).
+
+## Example
 
 ```go
 package main
@@ -36,11 +45,8 @@ func main() {
 }
 ```
 
-Write the import path with the capital `K`. Go module paths are
-case-sensitive.
-
 Schedules are documents in
-[schedule format v1](https://github.com/Karthik-beta/workclock/blob/v0.5.0/spec/schedule-v1.md),
+[schedule format v1](https://github.com/Karthik-beta/workclock/blob/v0.6.0/spec/schedule-v1.md),
 including combined schedules. `ExpandHolidays` takes one recurring holiday
 group.
 
@@ -53,21 +59,21 @@ A `Schedule` can be shared between goroutines. `Close` waits for running
 calls, and a schedule that is never closed is freed after it becomes
 unreachable.
 
+The C library limits the
+[work of one call](https://github.com/Karthik-beta/workclock/blob/v0.6.0/spec/contract-v1.md#requests).
+A call that needs more returns `workclock.ErrLimitExceeded`.
+
 ## Errors
 
 Each error code of the
-[C ABI](https://github.com/Karthik-beta/workclock/blob/v0.5.0/spec/contract-v1.md#errors)
+[C ABI](https://github.com/Karthik-beta/workclock/blob/v0.6.0/spec/contract-v1.md#errors)
 is a constant of type `workclock.Error`, such as `workclock.ErrOutOfRange`, for
 `errors.Is`. `errors.As` with a `workclock.Error` gives the code. A closed
 schedule returns `workclock.ErrClosed`.
 
 ## Precision and range
 
-- The C library counts amounts of time in seconds, and the pinned version does
-  not support fractions of a second.
-- `Between` returns whole seconds, truncated toward zero.
-- `Add` and `Sub` take whole seconds. Any other duration returns
-  `ErrInvalidValue` instead of being rounded.
+- `Between`, `Add` and `Sub` are exact to the nanosecond.
 - The last instant is within the second `9999-12-30T22:00:00Z`, fractions
   included.
 - A `time.Duration` holds about 292 years. A longer `Between` returns
@@ -112,20 +118,14 @@ macOS because both contain the Rust runtime.
 
 ## Develop
 
-The tests use a library built from a workclock checkout. Copy it here under the
-name for your platform, which Git ignores:
-
-| Platform | Built file | Name here |
-| --- | --- | --- |
-| Linux x86_64 | `libworkclock_ffi.a` | `libworkclock_ffi_linux_amd64.a` |
-| Linux arm64 | `libworkclock_ffi.a` | `libworkclock_ffi_linux_arm64.a` |
-| macOS arm64 | `libworkclock_ffi.a` | `libworkclock_ffi_darwin_arm64.a` |
-| Windows x86_64 | `workclock_ffi.dll` | `workclock_ffi_windows_amd64.dll` |
+`scripts/fetch-library.sh` downloads the released C libraries, checks them
+against `scripts/SHA256SUMS` and puts them next to the Go files. It needs
+`curl` and `tar`. The conformance replay also needs a checkout of workclock for
+its cases and checker:
 
 ```sh
-git clone --branch v0.5.0 https://github.com/Karthik-beta/workclock
-(cd workclock && cargo build -p workclock-ffi --locked)
-cp workclock/target/debug/libworkclock_ffi.a libworkclock_ffi_linux_amd64.a
+sh scripts/fetch-library.sh
+git clone --branch v0.6.0 https://github.com/Karthik-beta/workclock
 python3 workclock/tests/fixtures/conformance.py flatten conformance
 CONFORMANCE_DIR="$PWD/conformance" go test -race -count=1 .
 python3 workclock/tests/fixtures/conformance.py check \
@@ -135,10 +135,27 @@ python3 workclock/tests/fixtures/conformance.py check \
 Without `CONFORMANCE_DIR`, the replay is skipped. Go does not notice a changed
 static library, so run `go clean -cache` after replacing one.
 
-## Package
+## Release
 
-A release is a tag on this repository. The tagged commit has to contain the four
-library files, which no commit does yet.
+A release is a signed tag on `main`, which the Go module proxy reads.
+
+1. For a new workclock version, change `version` in `scripts/fetch-library.sh`,
+   the checksums in `scripts/SHA256SUMS` and the commit that CI checks out.
+2. Run the **Vendor libraries** workflow. It checks the release files'
+   checksums and provenance and opens a pull request with them. Merge it.
+3. Date the version's section in `CHANGELOG.md` and merge that.
+4. On `main`, `git tag -s v0.6.0 -m v0.6.0 && git push origin v0.6.0`.
+
+The **Release** workflow checks the tag's signature and the committed files,
+runs CI and creates the GitHub release. Ask the module proxy for the version
+only after it passes, because the proxy keeps what it first saw.
+
+## Licence
+
+MIT, in [LICENSE](LICENSE). The C libraries also contain Rust crates and Rust's
+standard library. A release carries their notices in
+`THIRD_PARTY_LICENSES.txt` (Linux and macOS),
+`THIRD_PARTY_LICENSES_windows.txt` and `RUST_STD_LICENSES.html`.
 
 ## Author
 

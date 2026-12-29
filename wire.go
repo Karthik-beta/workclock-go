@@ -70,11 +70,12 @@ func periods(spans []span) []Period {
 }
 
 type reply struct {
-	Error   Error
-	Seconds int64
-	Instant instant
-	Working bool
-	Status  struct {
+	Error       Error
+	Seconds     int64
+	Nanoseconds int64
+	Instant     instant
+	Working     bool
+	Status      struct {
 		IsOpen bool `json:"is_open"`
 		Change *instant
 	}

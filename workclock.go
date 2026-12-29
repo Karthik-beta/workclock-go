@@ -69,7 +69,8 @@ type Status struct {
 
 // Schedule is an immutable schedule, safe for concurrent use. Create one with
 // ParseSchedule. Returned times are in UTC. Operations on a Date, and
-// BusinessDateOf, need a rule schedule.
+// BusinessDateOf, need a rule schedule. A call that needs more work than the C
+// library does in one returns ErrLimitExceeded.
 type Schedule struct {
 	mu      sync.RWMutex
 	handle  unsafe.Pointer // nil once closed
@@ -107,8 +108,8 @@ func (s *Schedule) Close() error {
 	return nil
 }
 
-// Between returns the working time from a to b, truncated toward zero to whole
-// seconds. It is negative if b is before a. A result that does not fit in a
+// Between returns the working time from a to b, exact to the nanosecond. It is
+// negative if b is before a. A result that does not fit in a
 // time.Duration, about 292 years, returns ErrOutOfRange.
 func (s *Schedule) Between(a, b time.Time) (time.Duration, error) {
 	r, err := s.call("between", map[string]any{"a": a, "b": b})
@@ -116,20 +117,20 @@ func (s *Schedule) Between(a, b time.Time) (time.Duration, error) {
 		return 0, err
 	}
 	const limit = int64(math.MaxInt64 / time.Second)
-	if r.Seconds > limit || r.Seconds < -limit {
+	d := time.Duration(r.Seconds)*time.Second + time.Duration(r.Nanoseconds)
+	// Adding the nanoseconds to the last whole second can still wrap around.
+	if r.Seconds > limit || r.Seconds < -limit || d/time.Second != time.Duration(r.Seconds) {
 		return 0, fmt.Errorf("%w: %d seconds do not fit in a time.Duration", ErrOutOfRange, r.Seconds)
 	}
-	return time.Duration(r.Seconds) * time.Second, nil
+	return d, nil
 }
 
-// Add moves t forward by d of working time. A d that is not a whole number of
-// seconds returns ErrInvalidValue.
+// Add moves t forward by d of working time.
 func (s *Schedule) Add(t time.Time, d time.Duration) (time.Time, error) {
 	return s.shift("add", t, d)
 }
 
-// Sub moves t back by d of working time. A d that is not a whole number of
-// seconds returns ErrInvalidValue.
+// Sub moves t back by d of working time.
 func (s *Schedule) Sub(t time.Time, d time.Duration) (time.Time, error) {
 	return s.shift("sub", t, d)
 }
@@ -246,10 +247,8 @@ func ExpandHolidays(group []byte) ([]Date, error) {
 }
 
 func (s *Schedule) shift(op string, t time.Time, d time.Duration) (time.Time, error) {
-	if d%time.Second != 0 {
-		return time.Time{}, fmt.Errorf("%w: %v is not a whole number of seconds", ErrInvalidValue, d)
-	}
-	r, err := s.call(op, map[string]any{"t": t, "seconds": int64(d / time.Second)})
+	// Both parts have the sign of d, as the C ABI requires.
+	r, err := s.call(op, map[string]any{"t": t, "seconds": int64(d / time.Second), "nanoseconds": int64(d % time.Second)})
 	return time.Time(r.Instant), err
 }
 

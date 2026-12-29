@@ -1,5 +1,6 @@
 /workclock/
 /conformance/
-# Local builds of the native library. Remove these two lines when a release commits them.
+# Written by scripts/fetch-library.sh. The vendor workflow commits them with git add -f.
 /libworkclock_ffi_*.a
 /workclock_ffi_*.dll
+/*_LICENSES*

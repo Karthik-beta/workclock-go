@@ -156,3 +156,7 @@ MIT, in [LICENSE](LICENSE). The C libraries also contain Rust crates and Rust's
 standard library. A release carries their notices in
 `THIRD_PARTY_LICENSES.txt` (Linux and macOS),
 `THIRD_PARTY_LICENSES_windows.txt` and `RUST_STD_LICENSES.html`.
+
+## Author
+
+Made by [Karthik Parameshwara](https://github.com/Karthik-beta) ([karthik.nz](https://karthik.nz)). [Follow on GitHub](https://github.com/Karthik-beta) for more tools like this.
